@@ -37,3 +37,5 @@ Reach emails or texts everyone, a property, a unit, or one person.
 Edit the files and push to `main`. If `Code.gs` changes, paste it into Apps Script again and use **Deploy > Manage deployments > Edit > New version**, so the address stays the same.
 
 The font is Hanken Grotesk, under the SIL Open Font License (`fonts/LICENSE`).
+
+When you change `app.js`, `app.css`, `config.js` or `demo.js`, raise the `?v=` number in `index.html` so phones load the new version.
