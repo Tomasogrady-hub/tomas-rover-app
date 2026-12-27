@@ -83,7 +83,7 @@ async function call(action, body = {}) {
   if (res.code === 'signin') { signOut(); }
   throw new Error(res.error || 'Something went wrong. Please try again.');
 }
-function signOut() { token = ''; store.set('token', ''); db = null; demo = false; dirty = false; images.clear(); render(); }
+function signOut() { token = ''; store.set('token', ''); reach.picked.clear(); reach.draft = newDraft(); db = null; demo = false; dirty = false; images.clear(); render(); }
 
 const demoFiles = new Map();
 function demoCall(action, p) {
@@ -101,6 +101,7 @@ function demoCall(action, p) {
   }
   if (action === 'upload') { const id = 'sample' + newId() + newId(); demoFiles.set(id, { mime: p.mime, data: p.data }); return { url: `https://drive.google.com/file/d/${id}/view` }; }
   if (action === 'file') return demoFiles.get(p.id);
+  if (action === 'email') { db.Messages = [...(db.Messages || []), { ID: p.id, Name: p.subject, Type: p.type, To: p.names, Message: p.message, Result: 'Sent', 'Last Updated': new Date().toISOString().slice(0, 16) }]; return { sent: p.messages.length, failed: [], db }; }
   return { db };
 }
 
@@ -166,10 +167,12 @@ const unitName = u => /^[\w-]{1,3}$/.test(u) ? 'Unit ' + u : u;
 const href = (tab, r) => `#${tab}-${encodeURIComponent(r.ID)}`;
 const phone = v => String(v || '').replace(/[^\d+]/g, '');
 function contact(r, labels) {
-  const b = (url, i, what) => `<a class="btn quiet ${labels ? '' : 'icon'}" href="${esc(url)}" aria-label="${what} ${esc(r.Name)}">${icon(i)}${labels ? what : ''}</a>`;
-  return (phone(r.Mobile) ? b('tel:' + phone(r.Mobile), 'phone', 'Call') + b('sms:' + phone(r.Mobile), 'text', 'Text') : '') + (labels && r.Email ? b('mailto:' + encodeURIComponent(r.Email).replace('%40', '@'), 'mail', 'Email') : '');
+  const look = (i, what) => `aria-label="${what} ${esc(r.Name)}">${icon(i)}${labels ? what : ''}`, cls = `class="btn quiet ${labels ? '' : 'icon'}"`;
+  const link = (url, i, what) => `<a ${cls} href="${esc(url)}" ${look(i, what)}</a>`;
+  const write = (mode, i, what) => `<button ${cls} data-act="write" data-mode="${mode}" data-keys="${esc(JSON.stringify([keyOf(r)]))}" ${look(i, what)}</button>`;
+  return (phone(r.Mobile) ? link('tel:' + phone(r.Mobile), 'phone', 'Call') + (onPhone ? link('sms:' + phone(r.Mobile), 'text', 'Text') : write('text-each', 'text', 'Text')) : '') + (r.Email ? write('email-each', 'mail', 'Email') : '');
 }
-const tenantRow = (t, sub) => `<li><a href="${href('tenants', t)}"><span class="txt"><strong>${esc(t.Name || 'No name')}</strong><small>${esc(sub)}</small></span>${num(t.Rent) ? `<span class="end">${money(t.Rent)}</span>` : ''}</a>${contact(t)}</li>`;
+const tenantRow = (t, sub) => `<li><a href="${href('tenants', t)}"><span class="txt"><strong>${esc(t.Name || 'No name')}</strong><small>${esc([num(t.Rent) && money(t.Rent), sub].filter(Boolean).join(', '))}</small></span></a>${contact(t)}</li>`;
 function swatch(i) {
   if (isHex(i.Swatch) && i.Type === 'Paint') return `<span class="sw" ${paintVars(i.Swatch)}></span>`;
   const pic = links(i.Photo)[0];
@@ -230,7 +233,7 @@ function results(tab) {
     const trades = [...new Set(list.map(v => v.Trade || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
     return trades.map(t => `<section><h2>${esc(t || 'Other')}</h2><ul class="list">${list.filter(v => (v.Trade || '') === t).map(v => `<li><a href="${href('vendors', v)}"><span class="txt"><strong>${esc(v.Name || v.Company)}</strong><small>${esc([v.Company, v.Mobile].filter(Boolean).join(', '))}</small></span></a>${contact(v)}</li>`).join('')}</ul></section>`).join('');
   }
-  const row = r => tab === 'items' ? itemRow(r, false).replace('</small></span></a>', `${r.Unit ? (`${r.Room || r.Brand ? ', ' : ''}${esc(unitName(r.Unit))}`) : ''}</small></span></a>`) : tenantRow(r, [r.Unit && unitName(r.Unit), r.Mobile].filter(Boolean).join(', '));
+  const row = r => tab === 'items' ? itemRow(r, false).replace('</small></span></a>', `${r.Unit ? (`${r.Room || r.Brand ? ', ' : ''}${esc(unitName(r.Unit))}`) : ''}</small></span></a>`) : tenantRow(r, [r.Unit && unitName(r.Unit), !onPhone && r.Mobile].filter(Boolean).join(', '));
   const groups = [...db.Properties.map(p => [p, list.filter(r => same(r.Property, p.Name))]), [null, list.filter(r => !findProperty(r.Property))]];
   return groups.filter(g => g[1].length).map(([p, rows]) => `<section>${groupHead(p)}<ul class="list" style="margin-top:8px">${rows.map(row).join('')}</ul></section>`).join('');
 }
@@ -241,13 +244,13 @@ function propertyPage(p) {
   const people = here('Tenants').filter(t => t.Status !== 'Past'), things = here('Items'), past = here('Tenants').filter(t => t.Status === 'Past');
   const block = (title, unit, ts, is) => `<div class="unit"><h3>${esc(title)}<span>${ts.some(isCurrent) ? money(ts.filter(isCurrent).reduce((s, t) => s + num(t.Rent), 0)) + ' a month' : unit !== null && l.rental && l.taken < l.total ? 'Vacant' : ''}</span></h3>
     <ul class="list">${ts.map(t => tenantRow(t, isCurrent(t) ? (t['Lease Type'] === 'Month to month' ? 'Month to month' : t['Lease End'] ? 'Lease ends ' + showDate(t['Lease End']) : 'Tenant') : t.Status)).join('')}${is.map(i => itemRow(i)).join('')}</ul>
-    <div class="row">${['tenants', 'items'].map(tab => `<a class="btn quiet" href="#new-${tab}" data-prefill="${esc(JSON.stringify({ Property: p.Name, Unit: unit || '' }))}">Add ${TABS[tab].one}</a>`).join('')}</div></div>`;
+    <div class="row">${['tenants', 'items'].map(tab => `<a class="btn quiet" href="#new-${tab}" data-prefill="${esc(JSON.stringify({ Property: p.Name, Unit: unit || '' }))}">Add ${TABS[tab].one}</a>`).join('')}${reachBtn(ts.filter(isCurrent), units.length ? 'Reach this unit' : 'Reach tenants')}</div></div>`;
   const inUnit = u => r => same(r.Unit, u), noUnit = r => !String(r.Unit || '').trim();
   const shared = units.length && (people.some(noUnit) || things.some(noUnit));
   return back('#properties', 'Properties') + `<div class="hero ${has ? 'photo' : ''}" ${paintVars(colorOf(p))}>${has ? `<img alt="" data-pic="${esc(pic)}">` : ''}<div><h1>${esc(p.Name)}</h1>
       ${p.Address ? `<p><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.Address)}" target="_blank" rel="noopener">${esc(p.Address)}</a></p>` : ''}
       <p>${esc([count(l.people.length, 'tenant'), l.rent && money(l.rent) + ' a month'].filter(Boolean).join(', '))}</p></div></div>
-    <section><header><h2>${units.length ? 'Units' : 'Tenants and items'}</h2></header>${units.length ? units.map(u => block(unitName(u), u, people.filter(inUnit(u)), things.filter(inUnit(u)))).join('') + (shared ? block('Whole property', null, people.filter(noUnit), things.filter(noUnit)) : '') : block('Whole property', '', people, things)}</section>
+    <section><header><h2>${units.length ? 'Units' : 'Tenants and items'}</h2></header>${units.length ? `<div class="row">${reachBtn(l.people, 'Reach everyone here')}</div>` : ''}${units.length ? units.map(u => block(unitName(u), u, people.filter(inUnit(u)), things.filter(inUnit(u)))).join('') + (shared ? block('Whole property', null, people.filter(noUnit), things.filter(noUnit)) : '') : block('Whole property', '', people, things)}</section>
     ${past.length ? `<section><h2>Past tenants</h2><ul class="list" style="margin-top:8px">${past.map(t => tenantRow(t, [t.Unit && unitName(t.Unit), t['Lease End'] && 'until ' + showDate(t['Lease End'])].filter(Boolean).join(', '))).join('')}</ul></section>` : ''}
     <section><header><h2>Property details</h2></header>${details('properties', p, ['Name', 'Address', 'Photo'])}</section>${editRow('properties', p)}`;
 }
@@ -281,6 +284,133 @@ function recordPage(tab, r) {
     (pics.length ? `<div class="photos">${pics.map(u => `<a data-piclink href="${esc(u)}" target="_blank" rel="noopener"><img alt="Photo of ${esc(r.Name)}" data-pic="${esc(u)}"></a>`).join('')}</div>` : '') +
     `<section>${details(tab, r, ['Name', 'Swatch', ...(pics.length ? ['Photo'] : [])])}</section>` +
     (things.length ? `<section><h2>Items from this vendor</h2><ul class="list" style="margin-top:8px">${things.map(i => itemRow(i, true)).join('')}</ul></section>` : '') + editRow(tab, r);
+}
+
+// ── Reach: email or text everyone, a group, or one person ─────────────────────
+const onPhone = /Android|iPhone|iPad/i.test(navigator.userAgent), onApple = /iPhone|iPad/i.test(navigator.userAgent);
+const MODES = { 'email-each': 'Email individually', 'email-all': 'Email together', 'text-each': 'Text individually', 'text-all': 'Text together' };
+const newDraft = () => ({ id: newId(), subject: '', message: '', cc: '', files: [] });
+const reach = { picked: new Set(), group: 'current', q: '', mode: '', draft: newDraft(), opened: new Set() };
+const keyOf = r => (db.Tenants.includes(r) ? 'Tenants:' : 'Vendors:') + r.ID;
+const byKey = k => { const i = k.indexOf(':'); return db[k.slice(0, i)].find(r => String(r.ID) === k.slice(i + 1)); };
+const reachBtn = (people, text) => people.length ? `<button class="btn quiet" data-act="reach" data-keys="${esc(JSON.stringify(people.map(keyOf)))}">${icon('reach')}${text}</button>` : '';
+const canEmail = () => demo || !!db.Messages;
+const plural = n => count(n, 'person', 'people');
+
+function groups() {
+  const now = db.Tenants.filter(isCurrent), out = [{ id: 'current', label: 'All current tenants', people: now }];
+  db.Properties.forEach(p => {
+    const here = now.filter(t => same(t.Property, p.Name)), units = unitsOf(p).filter(u => here.some(t => same(t.Unit, u)));
+    if (here.length) out.push({ id: 'p:' + p.ID, label: p.Name, people: here });
+    if (units.length > 1) units.forEach(u => out.push({ id: `u:${p.ID}:${u}`, label: `${p.Name}, ${unitName(u)}`, people: here.filter(t => same(t.Unit, u)) }));
+  });
+  ['Applicant', 'Past'].forEach(s => { const x = db.Tenants.filter(t => t.Status === s); if (x.length) out.push({ id: s, label: s === 'Past' ? 'Past tenants' : 'Applicants', people: x }); });
+  if (db.Vendors.length) out.push({ id: 'vendors', label: 'All vendors', people: db.Vendors });
+  [...new Set(db.Vendors.map(v => v.Trade).filter(Boolean))].sort().forEach(t => out.push({ id: 't:' + t, label: 'Vendors: ' + t, people: db.Vendors.filter(v => v.Trade === t) }));
+  return out;
+}
+const picked = () => [...reach.picked].map(byKey).filter(Boolean).sort(byName);
+function reachShown() {
+  const g = groups().find(x => x.id === reach.group) || groups()[0], q = reach.q.toLowerCase();
+  return g.people.filter(r => [r.Name, r.Company, r.Property, r.Email, r.Mobile].join(' ').toLowerCase().includes(q)).sort((a, b) => String(a.Property || '').localeCompare(String(b.Property || '')) || String(a.Unit || '').localeCompare(String(b.Unit || ''), undefined, { numeric: true }) || byName(a, b));
+}
+function reachPage() {
+  const past = [...(db.Messages || [])].sort((a, b) => String(b['Last Updated']).localeCompare(String(a['Last Updated']))).slice(0, 5);
+  return heading('Reach', 'Choose people, then email or text them.') +
+    `<div class="tools"><select id="reachGroup" aria-label="Group">${groups().map(g => `<option value="${esc(g.id)}" ${g.id === reach.group ? 'selected' : ''}>${esc(g.label)} (${g.people.length})</option>`).join('')}</select><input type="search" id="reachQ" aria-label="Search people" placeholder="Search people" value="${esc(reach.q)}"></div>
+    <div id="reachList"></div><div class="actions bar" id="reachBar"></div>` +
+    (past.length ? `<section><h2>Recent emails</h2><ul class="list" style="margin-top:8px">${past.map(m => `<li><span class="txt" style="padding:12px 0"><strong>${esc(m.Name)}</strong><small>${esc([showDate(m['Last Updated']), m.Type, m.To].filter(Boolean).join(', ').slice(0, 160))}</small>${m.Result && m.Result !== 'Sent' ? `<small class="due">${esc(m.Result)}</small>` : ''}</span><button class="btn quiet" data-act="reuse" data-id="${esc(m.ID)}">Reuse</button></li>`).join('')}</ul></section>` : '');
+}
+function drawReach() {
+  const list = reachShown(), all = list.length && list.every(r => reach.picked.has(keyOf(r))), n = picked().length;
+  $('#reachList').innerHTML = list.length ? `<ul class="list" style="margin-top:16px"><li><label class="pick"><input type="checkbox" id="pickAll" ${all ? 'checked' : ''}><strong>Select all ${list.length} shown</strong></label></li>${list.map(r => `<li><label class="pick"><input type="checkbox" data-pick="${esc(keyOf(r))}" ${reach.picked.has(keyOf(r)) ? 'checked' : ''}><span class="txt"><strong>${esc(r.Name || r.Company)}</strong><small>${esc(place(r) || [r.Company, r.Trade].filter(Boolean).join(', '))}</small>${!r.Email || !phone(r.Mobile) ? `<small class="due">${!r.Email && !phone(r.Mobile) ? 'No email or mobile' : !r.Email ? 'No email' : 'No mobile'}</small>` : ''}</span></label></li>`).join('')}</ul>` : '<p class="empty">Nobody matches.</p>';
+  $('#reachBar').innerHTML = `<p>${n ? plural(n) + ' selected' : 'Nobody selected yet'}${n ? '<button class="plain" data-act="clearpicks">Clear</button>' : ''}</p><div class="modes">${Object.entries(MODES).map(([m, t]) => `<button class="btn" data-act="write" data-mode="${m}" ${n ? '' : 'disabled'}>${t}</button>`).join('')}</div>`;
+}
+
+const firstName = r => String(r.Name || '').trim().split(/\s+/)[0] || '';
+const TOKENS = { 'First name': firstName, 'Full name': r => r.Name, Property: r => r.Property, Unit: r => r.Unit && unitName(r.Unit), Rent: r => num(r.Rent) ? money(r.Rent) : '', 'Lease end': r => showDate(r['Lease End']) };
+const fill = (text, r) => text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, k) => { const key = Object.keys(TOKENS).find(t => same(t, k)); return key ? TOKENS[key](r) || '' : all; });
+const tokensIn = text => [...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map(m => m[1]);
+const isText = () => reach.mode.startsWith('text'), isEach = () => reach.mode.endsWith('each');
+const reachable = () => picked().filter(r => isText() ? phone(r.Mobile) : String(r.Email || '').trim());
+const addresses = people => [...new Set(people.map(r => String(r.Email).trim()))];
+const smsLink = (people, body) => { const to = [...new Set(people.map(r => phone(r.Mobile)))], b = 'body=' + encodeURIComponent(body); return onApple ? (to.length > 1 ? `sms:/open?addresses=${to.join(',')}&${b}` : `sms:${to[0]}&${b}`) : `sms:${to.join(',')}?${b}`; };
+const gmailLink = (to, subject, body) => 'https://mail.google.com/mail/?view=cm&fs=1&' + Object.entries({ to: to.join(','), cc: reach.draft.cc, su: subject, body }).filter(x => x[1]).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+
+function writePage() {
+  const d = reach.draft, to = reachable(), none = picked().filter(r => !to.includes(r)), text = isText();
+  return back('#reach', 'Reach') + heading(MODES[reach.mode], `To ${to.map(r => r.Name).join(', ') || 'nobody'}`) +
+    `<form class="write" id="write" novalidate autocomplete="off">
+    ${none.length ? `<p class="err">${text ? 'No mobile number' : 'No email address'} for ${esc(none.map(r => r.Name).join(', '))}. They will be left out.</p>` : ''}
+    ${!isEach() && to.length > 1 ? `<p class="hint">One message to everyone. They will see each other’s ${text ? 'numbers' : 'addresses'}. To keep those private, go back and choose ${text ? 'Text' : 'Email'} individually.</p>` : ''}
+    ${text ? '' : `<label for="w-subject">Subject<input id="w-subject" data-draft="subject" value="${esc(d.subject)}"></label>`}
+    <div><label for="w-message">Message<textarea id="w-message" data-draft="message">${esc(d.message)}</textarea></label>
+      ${isEach() ? `<div class="tokens">${Object.keys(TOKENS).map(t => `<button type="button" class="btn quiet" data-act="token" data-token="${t}">${t}</button>`).join('')}</div><p class="hint" style="margin-top:6px">Tap one to add it. Each person gets their own details.</p>` : ''}</div>
+    ${text ? '' : `<label for="w-cc">Copy to (cc)<input id="w-cc" type="email" data-draft="cc" value="${esc(d.cc)}"></label>
+      <div><label for="w-files">Attachments</label><ul class="files" id="w-list"></ul><input type="file" id="w-files" multiple></div>`}
+    <div id="w-out"></div>
+    ${text || !canEmail() ? '' : `<div class="actions"><p class="err" id="w-err" role="alert"></p><div class="row"><button class="btn" id="w-send" ${to.length ? '' : 'disabled'}>${isEach() && to.length > 1 ? `Send ${to.length} emails` : 'Send email'}</button></div></div>`}</form>`;
+}
+function drawWrite() {
+  const d = reach.draft, to = reachable(), out = $('#w-out');
+  if (!to.length) { out.innerHTML = ''; return; }
+  const sample = isEach() && (d.message.includes('{{') || d.subject.includes('{{')) ? `<div class="preview"><small>What ${esc(to[0].Name)} will get</small>${isText() ? '' : `<strong>${esc(fill(d.subject, to[0]))}</strong>\n`}${esc(fill(d.message, to[0]))}</div>` : '';
+  if (isText()) {
+    const copy = (what, label) => `<button type="button" class="btn quiet" data-act="copy" data-copy="${esc(what)}">${label}</button>`;
+    out.innerHTML = !d.message.trim() ? '<p class="hint">Write your message to see the send buttons.</p>' : isEach()
+      ? sample + `<p class="hint" style="margin-top:14px">${onPhone ? 'Each button opens your messages app with the text ready. Press send there, then come back for the next one.' : 'Texts go out from your phone. Open the app there, or copy each message into Messages for web.'}</p><ul class="list">${to.map(r => `<li><span class="txt" style="padding:12px 0"><strong>${esc(r.Name)}</strong><small>${esc(r.Mobile)}</small></span>${reach.opened.has(keyOf(r)) ? '<small>Opened</small>' : ''}${onPhone ? `<a class="btn" data-act="opened" data-key="${esc(keyOf(r))}" href="${esc(smsLink([r], fill(d.message, r)))}">Text</a>` : copy(phone(r.Mobile), 'Number') + copy(fill(d.message, r), 'Message')}</li>`).join('')}</ul>`
+      : onPhone ? `<a class="btn" href="${esc(smsLink(to, d.message))}">Open group text to ${plural(to.length)}</a>`
+        : `<p class="hint">Texts go out from your phone. Open the app there, or copy these into Messages for web.</p><div class="row" style="margin-top:8px">${copy(to.map(r => phone(r.Mobile)).join(', '), 'Copy numbers')}${copy(d.message, 'Copy message')}</div>`;
+    return;
+  }
+  const old = !canEmail() ? '<p class="err">To send from here, the sheet needs the new script and a new version. Until then you can open the email in Gmail.</p>' : '';
+  const gmail = demo ? '' : !isEach() || to.length === 1 ? `<p style="margin-top:12px"><a href="${esc(gmailLink(addresses(to), isEach() ? fill(d.subject, to[0]) : d.subject, isEach() ? fill(d.message, to[0]) : d.message))}" target="_blank" rel="noopener">Open in Gmail instead</a></p>`
+    : old ? `<ul class="list" style="margin-top:12px">${to.map(r => `<li><span class="txt" style="padding:12px 0">${esc(r.Name)}</span><a class="btn quiet" href="${esc(gmailLink([r.Email.trim()], fill(d.subject, r), fill(d.message, r)))}" target="_blank" rel="noopener">Open in Gmail</a></li>`).join('')}</ul>` : '';
+  out.innerHTML = sample + old + gmail;
+  $('#w-list').innerHTML = d.files.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-act="dropattach" data-i="${i}">Remove</button></li>`).join('');
+}
+async function sendEmail() {
+  const d = reach.draft, to = reachable(), each = isEach(), err = $('#w-err'), btn = $('#w-send'), label = btn.textContent;
+  const stop = text => { err.textContent = text; };
+  stop('');
+  if (!d.subject.trim()) return stop('Please add a subject.');
+  if (!d.message.trim()) return stop('Please write a message.');
+  for (const t of tokensIn(d.subject + d.message)) {
+    const key = Object.keys(TOKENS).find(k => same(k, t));
+    if (!key || !each) return stop(`{{${t}}} can’t be filled in here. Please remove it.`);
+    const gaps = to.filter(r => !TOKENS[key](r));
+    if (gaps.length) return stop(`${key} is empty for ${gaps.slice(0, 4).map(r => r.Name).join(', ')}${gaps.length > 4 ? ` and ${gaps.length - 4} more` : ''}. Fill it in or remove it from the message.`);
+  }
+  if (d.files.reduce((s, f) => s + f.size, 0) > 15 * 1024 * 1024) return stop('The attachments are over 15 MB together. Please remove one.');
+  if (!await ask(each && to.length > 1 ? `Send ${to.length} separate emails now?` : `Send this email to ${to.length === 1 ? to[0].Name : plural(to.length)} now?`, 'Send')) return;
+  btn.disabled = true;
+  try {
+    for (const f of d.files) if (!f.id) {
+      btn.textContent = 'Uploading ' + f.name.slice(0, 24) + '…';
+      f.id = driveId((await call('upload', { name: f.name, mime: f.file.type || 'application/octet-stream', data: await base64(f.file) })).url);
+    }
+    btn.textContent = 'Sending…';
+    const res = await call('email', {
+      id: d.id, type: MODES[reach.mode], subject: d.subject, message: d.message, cc: d.cc, names: to.map(r => r.Name).join(', '), files: d.files.map(f => f.id),
+      messages: each ? to.map(r => ({ to: [r.Email.trim()], subject: fill(d.subject, r), body: fill(d.message, r) })) : [{ to: addresses(to), subject: d.subject, body: d.message }]
+    });
+    db = res.db;
+    if (res.failed.length) {
+      btn.disabled = false; btn.textContent = 'Try those again';
+      return stop(`${res.sent} sent. Not sent to ${res.failed.map(f => f.to).join(', ')}: ${res.failed[0].error}`);
+    }
+    reach.draft = newDraft(); reach.picked.clear();
+    toast(demo ? 'Sample only. Nothing was sent.' : each ? count(res.sent, 'email') + ' sent' : 'Email sent');
+    if (location.hash === '#reach-write') location.replace('#reach');
+  } catch (e) {
+    if (!btn.isConnected) return toast(e.message);
+    btn.disabled = false; btn.textContent = label; stop(e.message);
+  }
+}
+function startWriting(mode, keys) {
+  if (keys) reach.picked = new Set(keys);
+  reach.mode = mode; reach.opened.clear();
+  location.hash = '#reach-write';
 }
 
 // ── Add and edit form ─────────────────────────────────────────────────────────
@@ -409,13 +539,21 @@ function render() {
   form = null; dirty = false; shown = location.hash;
   $('#nav').hidden = !db;
   if (!db) { screenNow = ''; main.innerHTML = token && backend() ? '<p class="wait">Opening your sheet…</p>' : door(); return; }
+  const nav = tab => { $('#nav').innerHTML = '<b>Tomas Rover App</b>' + Object.entries({ ...TABS, reach: { title: 'Reach' } }).map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}${t.title}</a>`).join(''); };
+  const note = demo ? '<div class="sample"><span>Sample data. Nothing here is saved.</span></div>' : '';
+  if (/^reach(-write)?$/.test(hash)) {
+    nav('reach'); screenNow = '';
+    const writing = hash === 'reach-write' && reach.mode && picked().length;
+    main.innerHTML = note + (writing ? writePage() : reachPage());
+    if (writing) drawWrite(); else drawReach();
+    return;
+  }
   const m = /^(?:(new|edit)-)?(properties|tenants|items|vendors)(?:-(.+))?$/.exec(hash) || [null, null, 'properties'];
   const [, mode, tab] = m;
   let id = m[3] || '';
   try { id = decodeURIComponent(id); } catch { /* leave as typed */ }
   const rec = id && db[TABS[tab].sheet].find(r => String(r.ID) === id);
-  $('#nav').innerHTML = '<b>Tomas Rover App</b>' + Object.entries(TABS).map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}${t.title}</a>`).join('');
-  const note = demo ? '<div class="sample"><span>Sample data. Nothing here is saved.</span></div>' : '';
+  nav(tab);
   screenNow = !mode && !id ? tab : '';
   main.innerHTML = note + (mode === 'new' ? formPage(tab, null) : id && !rec ? back('#' + tab, TABS[tab].title) + '<p class="empty">This record is no longer in the sheet.</p>' : mode === 'edit' ? formPage(tab, rec) : rec ? recordPage(tab, rec) : screens[tab]());
   if (form) { updateForm(); drawFiles(); }
@@ -441,6 +579,17 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;
+  if (act === 'write') startWriting(b.dataset.mode, b.dataset.keys && JSON.parse(b.dataset.keys));
+  if (act === 'reach') { reach.picked = new Set(JSON.parse(b.dataset.keys)); reach.group = 'current'; reach.q = ''; location.hash = '#reach'; }
+  if (act === 'clearpicks') { reach.picked.clear(); drawReach(); }
+  if (act === 'reuse') { const m = db.Messages.find(x => x.ID === b.dataset.id); reach.draft = { ...newDraft(), subject: m.Name, message: m.Message }; toast('Message ready. Choose people, then how to send it.'); }
+  if (act === 'dropattach') { reach.draft.files.splice(+b.dataset.i, 1); drawWrite(); }
+  if (act === 'opened') { reach.opened.add(b.dataset.key); setTimeout(() => { if ($('#w-out')) drawWrite(); }, 600); }
+  if (act === 'copy') navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.'));
+  if (act === 'token') {
+    const box = $('#w-message'), at = box.selectionStart, add = `{{${b.dataset.token}}}`;
+    box.setRangeText(add, at, box.selectionEnd, 'end'); reach.draft.message = box.value; box.focus(); drawWrite();
+  }
   if (act === 'demo') startDemo();
   if (act === 'signout') signOut();
   if (act === 'refresh') { b.disabled = true; try { await load(); toast('Up to date'); } catch (x) { b.disabled = false; toast(x.message); } }
@@ -453,9 +602,13 @@ document.addEventListener('click', async e => {
     catch (x) { b.disabled = false; toast(x.message); }
   }
 });
-main.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'door') signIn(); else saveForm(); });
+main.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'door') signIn(); else if (e.target.id === 'write') { if ($('#w-send') && !$('#w-send').disabled) sendEmail(); } else saveForm(); });
 main.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'reachGroup' || t.id === 'reachQ') { reach[t.id === 'reachQ' ? 'q' : 'group'] = t.value; drawReach(); return; }
+  if (t.id === 'pickAll') { reachShown().forEach(r => reach.picked[t.checked ? 'add' : 'delete'](keyOf(r))); drawReach(); $('#pickAll').focus(); return; }
+  if (t.dataset.pick) { reach.picked[t.checked ? 'add' : 'delete'](t.dataset.pick); drawReach(); main.querySelector(`[data-pick="${CSS.escape(t.dataset.pick)}"]`).focus({ preventScroll: true }); return; }
+  if (t.dataset.draft) { reach.draft[t.dataset.draft] = t.value; drawWrite(); return; }
   if (t.dataset.filter) { filters[screenNow][t.dataset.filter] = t.value; $('#results').innerHTML = results(screenNow); loadPictures(); return; }
   if (!form) return;
   dirty = true;
@@ -463,6 +616,7 @@ main.addEventListener('input', e => {
   if (t.name === 'Type' || t.name === 'Property') updateForm(t.name);
 });
 main.addEventListener('change', e => {
+  if (e.target.id === 'w-files') { reach.draft.files.push(...[...e.target.files].map(file => ({ file, name: file.name, size: file.size }))); e.target.value = ''; drawWrite(); return; }
   const k = e.target.dataset.files;
   if (!k) return;
   form.files[k].push(...[...e.target.files].map(file => ({ file })));

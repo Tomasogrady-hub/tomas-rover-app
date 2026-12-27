@@ -30,6 +30,10 @@ var TABS = {
     Model: 'text', 'Serial Number': 'text', 'Purchase Date': 'date', Price: 'money', 'Warranty Ends': 'date',
     Vendor: 'text', 'Paint Color': 'text', 'Paint Code': 'text', 'Paint Finish': 'text', Swatch: 'text',
     Condition: 'text', Photo: 'text', Notes: 'text', 'Last Updated': 'stamp'
+  },
+  // Filled in by the app: one row for each email sent from Reach.
+  Messages: {
+    ID: 'text', Name: 'text', Type: 'text', To: 'text', Message: 'text', Result: 'text', 'Last Updated': 'stamp'
   }
 };
 var FORMATS = { text: '@', number: '0.##', money: '$#,##0.00', date: 'm/d/yyyy', stamp: 'm/d/yyyy h:mm am/pm' };
@@ -51,7 +55,13 @@ var LOCKOUT_MINUTES = 15;
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Landlord app')
     .addItem('Set passcode', 'setPasscode')
+    .addItem('Turn on email', 'turnOnEmail')
     .addToUi();
+}
+
+/** Running this once makes Google ask for permission to send email. It sends nothing. */
+function turnOnEmail() {
+  SpreadsheetApp.getUi().alert('Email is on. You can email ' + MailApp.getRemainingDailyQuota() + ' more people today.');
 }
 
 /** Asks for a new passcode. Changing it signs out every phone and computer. */
@@ -101,6 +111,7 @@ function route_(p) {
     case 'remove': return { db: locked_(function () { remove_(p.tab, p.id); return loadAll_(); }) };
     case 'upload': return upload_(p);
     case 'file': return readFile_(p.id);
+    case 'email': return locked_(function () { var r = sendEmails_(p); r.db = loadAll_(); return r; });
   }
   throw new Error('Unknown request.');
 }
@@ -350,14 +361,85 @@ function upload_(p) {
   return { url: 'https://drive.google.com/file/d/' + file.getId() + '/view' };
 }
 
-/** Sends a picture to the app. Only files in the app's own folder can be read this way. */
-function readFile_(id) {
+/** Opens a file, but only if it is in the app's own folder. */
+function ownFile_(id) {
   var file = DriveApp.getFileById(String(id));
   var parents = file.getParents();
   var folderId = filesFolder_().getId();
   var ours = false;
   while (parents.hasNext()) if (parents.next().getId() === folderId) ours = true;
   if (!ours || file.getSize() > MAX_FILE_BYTES) throw new Error('This file can only be opened in Drive.');
-  var blob = file.getBlob();
+  return file;
+}
+
+/** Sends a picture to the app. */
+function readFile_(id) {
+  var blob = ownFile_(id).getBlob();
   return { mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+// ── Email ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Sends the emails written in Reach, from the Google account that owns this script.
+ * p: { id, type, subject, message, names, cc, files: [Drive ids], messages: [{ to: [addresses], subject, body }] }
+ * Pressing Send again after a dropped connection skips the emails that already went out.
+ */
+function sendEmails_(p) {
+  var id = String(p.id || '');
+  if (!/^[\w-]{8,64}$/.test(id)) throw new Error('This message has no usable ID.');
+  var list = Array.isArray(p.messages) ? p.messages : [];
+  if (!list.length || list.length > 200) throw new Error('Choose between 1 and 200 people.');
+  var cc = String(p.cc || '').split(/[,;\s]+/).filter(String);
+  var people = 0;
+  list.forEach(function (m) {
+    m.to = (Array.isArray(m.to) ? m.to : []).map(function (a) { return String(a).trim(); });
+    if (!m.to.length || !String(m.subject || '').trim() || !String(m.body || '').trim()) throw new Error('Each email needs an address, a subject and a message.');
+    m.to.concat(cc).forEach(function (a) {
+      if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(a)) throw new Error('"' + a + '" is not a working email address.');
+    });
+    people += m.to.length + cc.length;
+  });
+
+  var left;
+  try { left = MailApp.getRemainingDailyQuota(); } catch (err) {
+    throw new Error('Email is not turned on yet. In the sheet, choose Landlord app, then Turn on email.');
+  }
+  var files = (p.files || []).map(function (f) { return ownFile_(f).getBlob(); });
+  var cache = CacheService.getScriptCache();
+  var waiting = list.filter(function (m) { m.key = 'sent-' + hash_(id + m.to.join()); return !cache.get(m.key); });
+  if (waiting.length === list.length && people > left) {
+    throw new Error('Google lets you email ' + left + ' more people today, and this needs ' + people + '. Nothing was sent.');
+  }
+
+  var failed = [];
+  waiting.forEach(function (m) {
+    try {
+      var mail = { to: m.to.join(','), subject: String(m.subject), body: String(m.body), htmlBody: asHtml_(m.body) };
+      if (cc.length) mail.cc = cc.join(',');
+      if (files.length) mail.attachments = files;
+      MailApp.sendEmail(mail);
+      cache.put(m.key, '1', 21600);
+    } catch (err) {
+      failed.push({ to: m.to.join(', '), error: err.message });
+    }
+  });
+
+  var sent = list.length - failed.length;
+  var log = openTab_('Messages');
+  var at = findRow_(log, rows_(log), id);
+  var row = at < 0 ? log.sheet.getLastRow() + 1 : at + 2;
+  if (row > log.sheet.getMaxRows()) log.sheet.insertRowsAfter(log.sheet.getMaxRows(), 100);
+  var zone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  var record = {
+    ID: id, Name: p.subject, Type: p.type, To: String(p.names || '').slice(0, 5000), Message: String(p.message || '').slice(0, 45000),
+    Result: failed.length ? 'Not sent to ' + failed.map(function (f) { return f.to; }).join(', ') : 'Sent',
+    'Last Updated': Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd HH:mm:ss')
+  };
+  Object.keys(record).forEach(function (k) { writeCell_(log, row, k, record[k]); });
+  return { sent: sent, failed: failed };
+}
+
+function asHtml_(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 }

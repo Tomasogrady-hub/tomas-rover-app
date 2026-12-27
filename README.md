@@ -17,6 +17,14 @@ Never put tenant details, the passcode or files from Drive in this repository.
 
 "Anyone" lets your phone reach the script without a Google sign-in. The passcode protects the records: eight wrong tries lock sign-in for 15 minutes, and changing the passcode signs out every device.
 
+## Reach
+
+Reach emails or texts everyone, a property, a unit, or one person.
+
+- Emails go out from the Google account that owns the script, and replies come back to it. Each send is listed on the Messages tab.
+- Texts open in your phone's own messages app, so they come from your number. The app does not record them.
+- The first time, Google asks for permission to send email. In the sheet, choose **Landlord app > Turn on email**.
+
 ## Working in the sheet
 
 - You can type rows straight into the sheet. The app fills in the ID.

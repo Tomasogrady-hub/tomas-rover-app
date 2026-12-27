@@ -44,6 +44,23 @@ nav b{display:none}
 .sample{background:#f0b43c;color:#16262c;padding:10px 14px;border-radius:8px;margin-bottom:20px;font-size:16px;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between}
 .sample button{background:none;border:0;padding:0;font-weight:700;text-decoration:underline}
 
+nav a{min-width:0}
+.pick{flex:1;display:flex;align-items:center;gap:14px;padding:11px 0;font-size:18px;font-weight:400;cursor:pointer}
+.pick input{width:26px;height:26px;min-height:0;margin:0;flex:none;accent-color:#1f6470}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:900px){.modes{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.modes .btn{padding:8px 10px;font-size:17px;line-height:1.2}
+.actions.bar{max-width:none}
+.write .actions{position:static}
+.bar p{display:flex;justify-content:space-between;align-items:center;font-weight:650;margin-bottom:8px}
+.plain{border:0;background:none;color:var(--link);font-weight:600;min-height:44px;padding:0 4px}
+.write{display:grid;gap:18px;max-width:760px}
+.write textarea{min-height:210px}
+.tokens{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tokens .btn{min-height:44px;padding:4px 13px;font-size:16px}
+.preview{border:1px solid var(--line);border-radius:10px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.preview small{display:block;color:var(--soft);font-size:15px;margin-bottom:6px}
+
 /* Each property is a paint chip: a field of color with a white label under it. */
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:18px;margin-top:8px}
 .chip{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--bg)}
