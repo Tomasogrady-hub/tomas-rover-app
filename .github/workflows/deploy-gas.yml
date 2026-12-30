@@ -20,7 +20,7 @@ concurrency:
 
 env:
   # From the Apps Script editor's address: script.google.com/home/projects/<this part>/edit
-  SCRIPT_ID: ''
+  SCRIPT_ID: 1jwmHsgoiBp20WbhflsUO6RJGpSkcI9s3dL1xqoNnLOKK9rYpu3xXZkzH
 
 jobs:
   deploy:
