@@ -41,5 +41,9 @@ window.demoData = function () {
     ['Mini split', 'Heating and AC', 4, 'Studio', 'Living area', { Brand: 'Mitsubishi', Model: 'Sample MS-9', 'Purchase Date': day(-200), Price: 2400, 'Warranty Ends': day(1600), Vendor: 'Luis Ortega' }],
     ['Dishwasher', 'Dishwasher', 7, '', 'Kitchen', { Brand: 'Bosch', Model: 'Sample SHE-3', 'Purchase Date': day(-60), Price: 949, 'Warranty Ends': day(305) }]
   ].map(i => Object.assign({ ID: id(), Name: i[0], Type: i[1], Property: Properties[i[2]].Name, Unit: i[3], Room: i[4], Condition: 'Good' }, i[5]));
-  return { Properties, Tenants, Vendors, Items };
+  Object.assign(Items[2], { 'Bought From': 'Sample Appliance Store', 'Order Number': 'SAMPLE-1001', 'Invoice Number': 'INV-SAMPLE-1', 'Total Paid': 861.35, 'Paid With': 'Visa' });
+  const Warranties = [
+    [Items[2], 'Sample Protection Plan', 129, -340, 755], [Items[8], 'Sample Home Cover', 240, -200, 1625]
+  ].map((w, i) => ({ ID: id(), Name: w[0].Name + ' extra warranty', 'Item ID': w[0].ID, Item: w[0].Name, Property: w[0].Property, Unit: w[0].Unit, Provider: w[1], 'Contract Number': 'SAMPLE-PLAN-' + (i + 1), Cost: w[2], 'Purchase Date': day(w[3]), 'Cover Starts': day(w[3]), 'Cover Ends': day(w[4]), 'What Is Covered': 'Parts and labor', 'Claim Phone': '(800) 555-0199' }));
+  return { Properties, Tenants, Vendors, Items, 'Extra Warranties': Warranties };
 };

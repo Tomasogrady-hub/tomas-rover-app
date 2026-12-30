@@ -45,6 +45,11 @@ nav b{display:none}
 .sample button{background:none;border:0;padding:0;font-weight:700;text-decoration:underline}
 
 nav a{min-width:0}
+@media(max-width:899px){nav a[href="#warranties"]{display:none}nav a.near{color:#fff;border-color:#f0b43c}}
+.switch{display:flex;gap:4px;background:var(--field);border-radius:10px;padding:4px;margin-bottom:18px;max-width:460px}
+.switch a{flex:1;min-height:44px;display:grid;place-items:center;border-radius:7px;color:var(--ink);font-weight:600;text-decoration:none;text-align:center}
+.switch a[aria-current]{background:var(--deep);color:#fff}
+.note{background:var(--field);border-radius:10px;padding:14px 16px;margin:16px 0}
 .pick{flex:1;display:flex;align-items:center;gap:14px;padding:11px 0;font-size:18px;font-weight:400;cursor:pointer}
 .pick input{width:26px;height:26px;min-height:0;margin:0;flex:none;accent-color:#1f6470}
 .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

@@ -22,13 +22,20 @@ const TABS = {
     { k: 'Application Files', t: 'files', wide: 1 },
     { h: 'More' }, { k: 'Emergency Contact' }, { k: 'Emergency Mobile', t: 'tel' }, { k: 'Pets' }, { k: 'Vehicles' }, { k: 'Comments', t: 'long' }] },
   items: { sheet: 'Items', title: 'Items', one: 'item', fields: [
-    { k: 'Type', opts: ['Paint', 'Washer', 'Dryer', 'Refrigerator', 'Stove', 'Dishwasher', 'Microwave', 'Water heater', 'Heating and AC', 'Flooring', 'Window covering', 'Light fixture', 'Plumbing fixture', 'Lock', 'Smoke alarm', 'Furniture', 'Other'] },
+    { k: 'Type', opts: ['Paint', 'Washer', 'Dryer', 'Washer and dryer', 'Refrigerator', 'Stove', 'Dishwasher', 'Microwave', 'Water heater', 'Heating and AC', 'Flooring', 'Window covering', 'Light fixture', 'Plumbing fixture', 'Lock', 'Smoke alarm', 'Furniture', 'Other'] },
     { k: 'Name', req: 1, hint: 'Such as Washer, or Living room walls' }, { k: 'Property', t: 'property' }, { k: 'Unit', t: 'unit' }, { k: 'Room' }, { k: 'Brand' },
     { k: 'Paint Color', show: PAINT, hint: 'The name on the can' }, { k: 'Paint Code', show: PAINT }, { k: 'Paint Finish', show: PAINT, opts: ['Flat', 'Matte', 'Eggshell', 'Satin', 'Semi-gloss', 'Gloss'] },
     { k: 'Swatch', t: 'color', show: PAINT, hint: 'Pick a close match so it is easy to spot' },
     { k: 'Model', show: NOT_PAINT }, { k: 'Serial Number', show: NOT_PAINT }, { k: 'Condition', opts: ['New', 'Good', 'Fair', 'Needs replacing'] },
     { k: 'Photo', t: 'files', image: 1, wide: 1 },
-    { h: 'Purchase' }, { k: 'Purchase Date', t: 'date' }, { k: 'Price', t: 'money' }, { k: 'Warranty Ends', t: 'date', show: NOT_PAINT }, { k: 'Vendor', t: 'vendor' }, { k: 'Notes', t: 'long' }] },
+    { h: 'Purchase and invoice' }, { k: 'Bought From', v3: 1, hint: 'The store or website' }, { k: 'Purchase Date', t: 'date' }, { k: 'Order Number', v3: 1 }, { k: 'Invoice Number', v3: 1 },
+    { k: 'Price', t: 'money', hint: 'Before tax and delivery' }, { k: 'Total Paid', t: 'money', v3: 1, hint: 'With tax, delivery and installation' },
+    { k: 'Paid With', v3: 1, hint: 'Such as Amex or check. Never a full card number.' }, { k: 'Delivery Date', t: 'date', v3: 1 }, { k: 'Invoice Files', t: 'files', wide: 1, v3: 1, hint: 'Photos or PDFs of the invoice or receipt' },
+    { h: 'Service' }, { k: 'Warranty Ends', t: 'date', show: NOT_PAINT, hint: 'The maker’s own warranty. Extra warranties you bought have their own list.' }, { k: 'Vendor', t: 'vendor', hint: 'Who installs or repairs it' }, { k: 'Notes', t: 'long' }] },
+  warranties: { sheet: 'Extra Warranties', title: 'Extra warranties', one: 'extra warranty', fields: [
+    { k: 'Item ID', label: 'Item', t: 'item', req: 1, wide: 1 }, { k: 'Name', req: 1 }, { k: 'Provider', hint: 'The company that handles claims' }, { k: 'Contract Number', label: 'Contract or plan number' }, { k: 'Cost', t: 'money' },
+    { k: 'Purchase Date', t: 'date' }, { k: 'Cover Starts', t: 'date' }, { k: 'Cover Ends', t: 'date' }, { k: 'What Is Covered', t: 'long' },
+    { h: 'Making a claim' }, { k: 'Claim Phone', t: 'tel' }, { k: 'Claim Website', t: 'url' }, { k: 'Files', t: 'files', wide: 1, hint: 'Photos or PDFs of the contract' }, { k: 'Notes', t: 'long' }] },
   vendors: { sheet: 'Vendors', title: 'Vendors', one: 'vendor', fields: [
     { k: 'Name', req: 1 }, { k: 'Company' }, { k: 'Trade', sug: ['Plumber', 'Electrician', 'Handyman', 'Appliance repair', 'Heating and AC', 'Painter', 'Roofer', 'Gardener', 'Cleaner', 'Pest control', 'Locksmith'] },
     { k: 'Mobile', t: 'tel' }, { k: 'Email', t: 'email' }, { k: 'Website', t: 'url' }, { k: 'Address', wide: 1 }, { k: 'License Number' }, { k: 'Notes', t: 'long' }] }
@@ -69,6 +76,8 @@ $('#askNo').onclick = () => $('#ask').close('');
 
 // ── Talking to the sheet ──────────────────────────────────────────────────────
 let db = null, demo = false, token = store.get('token'), dirty = false, prefill = {};
+let oldScript = false; // true while the sheet still runs a script from before invoices and extra warranties
+function take(d) { oldScript = !demo && !d['Extra Warranties']; d['Extra Warranties'] = d['Extra Warranties'] || []; return d; }
 const backend = () => window.APP_CONFIG.backend || store.get('backend');
 
 async function call(action, body = {}) {
@@ -91,11 +100,13 @@ function demoCall(action, p) {
   if (action === 'save') {
     const rec = list.find(r => r.ID === p.id), old = rec && rec.Name;
     if (rec) Object.assign(rec, p.fields); else list.push({ ID: p.id, ...p.fields });
-    if (rec && p.fields.Name) for (const [tab, key, from] of [['Tenants', 'Property', 'Properties'], ['Items', 'Property', 'Properties'], ['Items', 'Vendor', 'Vendors']])
+    if (rec && p.fields.Name) for (const [tab, key, from] of [['Tenants', 'Property', 'Properties'], ['Items', 'Property', 'Properties'], ['Extra Warranties', 'Property', 'Properties'], ['Items', 'Vendor', 'Vendors']])
       if (from === p.tab) db[tab].forEach(r => { if (same(r[key], old)) r[key] = p.fields.Name; });
   }
+  if (action === 'save') db['Extra Warranties'].forEach(w => { const i = db.Items.find(x => x.ID === w['Item ID']); if (i) Object.assign(w, { Item: i.Name, Property: i.Property, Unit: i.Unit }); });
   if (action === 'remove') {
     const rec = list.find(r => r.ID === p.id);
+    if (p.tab === 'Items' && coverOf(rec).length) throw new Error('This item has an extra warranty. Delete the warranty or move it to another item first.');
     if (p.tab === 'Properties' && [...db.Tenants, ...db.Items].some(r => same(r.Property, rec.Name))) throw new Error('Tenants or items still use this property. Move or delete those first.');
     db[p.tab] = list.filter(r => r !== rec);
   }
@@ -157,6 +168,8 @@ function comingUp() {
   db.Tenants.filter(t => isCurrent(t) && t['Lease Type'] !== 'Month to month').forEach(t => add(t['Lease End'], -3650, 60, `${t.Name}’s lease ${daysTo(t['Lease End']) < 0 ? 'ended' : 'ends'}`, '#tenants-' + encodeURIComponent(t.ID)));
   db.Properties.filter(p => p.Status !== 'Sold').forEach(p => add(p['Insurance Renewal'], -3650, 45, `Insurance renewal, ${p.Name}`, '#properties-' + encodeURIComponent(p.ID)));
   db.Items.forEach(i => add(i['Warranty Ends'], 0, 45, `Warranty ends, ${i.Name}${i.Property ? ' at ' + i.Property : ''}`, '#items-' + encodeURIComponent(i.ID)));
+  db.Items.forEach(i => add(i['Delivery Date'], 0, 14, `Delivery, ${i.Name}${i.Property ? ' at ' + i.Property : ''}`, '#items-' + encodeURIComponent(i.ID)));
+  db['Extra Warranties'].forEach(w => add(w['Cover Ends'], 0, 60, `Extra warranty ends, ${w.Item || w.Name}${w.Property ? ' at ' + w.Property : ''}`, '#warranties-' + encodeURIComponent(w.ID)));
   return out.sort((a, b) => a.d - b.d);
 }
 const inDays = d => d === 0 ? 'Today' : d < 0 ? count(-d, 'day') + ' ago' : 'In ' + count(d, 'day');
@@ -182,13 +195,20 @@ function itemRow(i, showPlace) {
   const facts = i.Type === 'Paint' ? [i['Paint Color'], i['Paint Code'], i['Paint Finish']] : [i.Brand, i.Model];
   return `<li><a href="${href('items', i)}">${swatch(i)}<span class="txt"><strong>${esc(i.Name || i.Type || 'No name')}</strong><small>${esc([...facts, i.Room].filter(Boolean).join(', '))}</small>${showPlace && place(i) ? `<small>${esc(place(i))}</small>` : ''}</span></a></li>`;
 }
+const coverOf = i => db['Extra Warranties'].filter(w => String(w['Item ID']) === String(i.ID));
+function coverRow(w, showItem) {
+  const d = daysTo(w['Cover Ends']), when = d === null ? 'No end date yet' : `${d < 0 ? 'Ended' : 'Covered until'} ${showDate(w['Cover Ends'])}`;
+  return `<li><a href="${href('warranties', w)}"><span class="sw">${icon('warranties')}</span><span class="txt"><strong>${esc(w.Name || 'Extra warranty')}</strong><small>${esc([showItem && w.Unit && unitName(w.Unit), w.Provider].filter(Boolean).join(', '))}</small><small class="${d !== null && d < 0 ? 'due' : ''}">${esc(when)}</small></span></a></li>`;
+}
+const itemSwitch = now => `<div class="switch">${[['items', 'Items'], ['warranties', 'Extra warranties']].map(([k, t]) => `<a href="#${k}" ${k === now ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+const updateNote = what => `<p class="note">${what} will work once the new script is in your sheet. Paste it into Apps Script, then deploy a new version.</p>`;
 const heading = (title, sub, actions = '') => `<div class="top"><div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div><div class="row">${actions}</div></div>`;
 const addBtn = tab => `<a class="btn" href="#new-${tab}" data-prefill="{}">Add ${TABS[tab].one}</a>`;
 const back = (to, text) => `<a class="back" href="${to}">${icon('back')}${esc(text)}</a>`;
 const groupHead = p => p ? `<h2 class="group" ${paintVars(colorOf(p))}><i></i><a href="${href('properties', p)}">${esc(p.Name)}</a></h2>` : '<h2>No property chosen</h2>';
 
 // ── Screens ───────────────────────────────────────────────────────────────────
-const filters = { tenants: { q: '', a: 'Current' }, items: { q: '', a: '', b: '' }, vendors: { q: '' } };
+const filters = { tenants: { q: '', a: 'Current' }, items: { q: '', a: '', b: '' }, warranties: { q: '' }, vendors: { q: '' } };
 const screens = {
   properties() {
     if (!db.Properties.length) return heading('Properties', '', addBtn('properties')) + '<p class="empty">Add your first property here, or type your properties into the Properties tab of the sheet and refresh.</p>' + foot();
@@ -210,8 +230,12 @@ const screens = {
   },
   items() {
     const used = [...new Set(db.Items.map(i => i.Type).filter(Boolean))].sort();
-    return heading('Items', count(db.Items.length, 'item') + ' recorded', addBtn('items')) +
+    return itemSwitch('items') + heading('Items', count(db.Items.length, 'item') + ' recorded', addBtn('items')) +
       `<div class="tools">${search('items', 'Search by name, brand, model or color')}${pick('items', 'a', 'Type', [['', 'Every type'], ...used.map(t => [t, t])])}${pick('items', 'b', 'Property', [['', 'Every property'], ...db.Properties.map(p => [p.Name, p.Name])])}</div><div id="results"></div>`;
+  },
+  warranties() {
+    return itemSwitch('warranties') + heading('Extra warranties', 'Cover you bought on top of the maker’s warranty', oldScript ? '' : addBtn('warranties')) + (oldScript ? updateNote('Extra warranties') : '') +
+      `<div class="tools">${search('warranties', 'Search by item, property or provider')}</div><div id="results"></div>`;
   },
   vendors() {
     return heading('Vendors', '', addBtn('vendors')) + `<div class="tools">${search('vendors', 'Search by name or trade')}</div><div id="results"></div>`;
@@ -228,12 +252,12 @@ function results(tab) {
   let list = db[TABS[tab].sheet].filter(hit).sort(byName);
   if (tab === 'tenants' && f.a) list = list.filter(t => (t.Status || 'Current') === f.a);
   if (tab === 'items') list = list.filter(i => (!f.a || i.Type === f.a) && (!f.b || same(i.Property, f.b)));
-  if (!list.length) return `<p class="empty" style="margin-top:20px">${db[TABS[tab].sheet].length ? 'Nothing matches. Try a different search or filter.' : `No ${tab} yet. Add the first one here or in the sheet.`}</p>`;
+  if (!list.length) return `<p class="empty" style="margin-top:20px">${db[TABS[tab].sheet].length ? 'Nothing matches. Try a different search or filter.' : `No ${TABS[tab].title.toLowerCase()} yet. Add the first one here or in the sheet.`}</p>`;
   if (tab === 'vendors') {
     const trades = [...new Set(list.map(v => v.Trade || ''))].sort((a, b) => !a - !b || a.localeCompare(b));
     return trades.map(t => `<section><h2>${esc(t || 'Other')}</h2><ul class="list">${list.filter(v => (v.Trade || '') === t).map(v => `<li><a href="${href('vendors', v)}"><span class="txt"><strong>${esc(v.Name || v.Company)}</strong><small>${esc([v.Company, v.Mobile].filter(Boolean).join(', '))}</small></span></a>${contact(v)}</li>`).join('')}</ul></section>`).join('');
   }
-  const row = r => tab === 'items' ? itemRow(r, false).replace('</small></span></a>', `${r.Unit ? (`${r.Room || r.Brand ? ', ' : ''}${esc(unitName(r.Unit))}`) : ''}</small></span></a>`) : tenantRow(r, [r.Unit && unitName(r.Unit), !onPhone && r.Mobile].filter(Boolean).join(', '));
+  const row = r => tab === 'warranties' ? coverRow(r, true) : tab === 'items' ? itemRow(r, false).replace('</small></span></a>', `${r.Unit ? (`${r.Room || r.Brand ? ', ' : ''}${esc(unitName(r.Unit))}`) : ''}</small></span></a>`) : tenantRow(r, [r.Unit && unitName(r.Unit), !onPhone && r.Mobile].filter(Boolean).join(', '));
   const groups = [...db.Properties.map(p => [p, list.filter(r => same(r.Property, p.Name))]), [null, list.filter(r => !findProperty(r.Property))]];
   return groups.filter(g => g[1].length).map(([p, rows]) => `<section>${groupHead(p)}<ul class="list" style="margin-top:8px">${rows.map(row).join('')}</ul></section>`).join('');
 }
@@ -251,6 +275,7 @@ function propertyPage(p) {
       ${p.Address ? `<p><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.Address)}" target="_blank" rel="noopener">${esc(p.Address)}</a></p>` : ''}
       <p>${esc([count(l.people.length, 'tenant'), l.rent && money(l.rent) + ' a month'].filter(Boolean).join(', '))}</p></div></div>
     <section><header><h2>${units.length ? 'Units' : 'Tenants and items'}</h2></header>${units.length ? `<div class="row">${reachBtn(l.people, 'Reach everyone here')}</div>` : ''}${units.length ? units.map(u => block(unitName(u), u, people.filter(inUnit(u)), things.filter(inUnit(u)))).join('') + (shared ? block('Whole property', null, people.filter(noUnit), things.filter(noUnit)) : '') : block('Whole property', '', people, things)}</section>
+    ${here('Extra Warranties').length ? `<section><h2>Extra warranties</h2><ul class="list" style="margin-top:8px">${here('Extra Warranties').map(w => coverRow(w, true)).join('')}</ul></section>` : ''}
     ${past.length ? `<section><h2>Past tenants</h2><ul class="list" style="margin-top:8px">${past.map(t => tenantRow(t, [t.Unit && unitName(t.Unit), t['Lease End'] && 'until ' + showDate(t['Lease End'])].filter(Boolean).join(', '))).join('')}</ul></section>` : ''}
     <section><header><h2>Property details</h2></header>${details('properties', p, ['Name', 'Address', 'Photo'])}</section>${editRow('properties', p)}`;
 }
@@ -267,7 +292,8 @@ function details(tab, r, skip = []) {
     if (f.t === 'files') out = links(v).map((u, i) => web(u) ? `<a href="${esc(web(u))}" target="_blank" rel="noopener">Open file ${i + 1}</a>` : esc(u)).join('\n');
     if (f.t === 'property' && findProperty(v)) out = `<a href="${href('properties', findProperty(v))}">${esc(v)}</a>`;
     if (f.t === 'vendor') { const x = db.Vendors.find(o => same(o.Name, v)); if (x) out = `<a href="${href('vendors', x)}">${esc(v)}</a>`; }
-    return `<dt>${esc(f.k)}</dt><dd>${out}</dd>`;
+    if (f.t === 'item') { const x = db.Items.find(i => String(i.ID) === String(v)); out = x ? `<a href="${href('items', x)}">${esc(x.Name)}</a>` : esc(r.Item || 'This item is no longer in the sheet'); }
+    return `<dt>${esc(f.label || f.k)}</dt><dd>${out}</dd>`;
   });
   return rows.length ? `<dl>${rows.join('')}</dl>` : '<p class="empty">Nothing filled in yet.</p>';
 }
@@ -283,6 +309,7 @@ function recordPage(tab, r) {
     (r.Type === 'Paint' && isHex(r.Swatch) ? `<div class="paint" ${paintVars(r.Swatch)}>${esc([r['Paint Color'], r['Paint Code']].filter(Boolean).join(', '))}</div>` : '') +
     (pics.length ? `<div class="photos">${pics.map(u => `<a data-piclink href="${esc(u)}" target="_blank" rel="noopener"><img alt="Photo of ${esc(r.Name)}" data-pic="${esc(u)}"></a>`).join('')}</div>` : '') +
     `<section>${details(tab, r, ['Name', 'Swatch', ...(pics.length ? ['Photo'] : [])])}</section>` +
+    (tab === 'items' && r.Type !== 'Paint' ? `<section><header><h2>Extra warranties</h2></header>${coverOf(r).length ? `<ul class="list">${coverOf(r).map(w => coverRow(w)).join('')}</ul>` : '<p class="empty">None recorded for this item.</p>'}${oldScript ? updateNote('Extra warranties') : `<div class="row" style="margin-top:12px"><a class="btn quiet" href="#new-warranties" data-prefill="${esc(JSON.stringify({ 'Item ID': r.ID, Name: r.Name + ' extra warranty' }))}">Add extra warranty</a></div>`}</section>` : '') +
     (things.length ? `<section><h2>Items from this vendor</h2><ul class="list" style="margin-top:8px">${things.map(i => itemRow(i, true)).join('')}</ul></section>` : '') + editRow(tab, r);
 }
 
@@ -394,7 +421,7 @@ async function sendEmail() {
       id: d.id, type: MODES[reach.mode], subject: d.subject, message: d.message, cc: d.cc, names: to.map(r => r.Name).join(', '), files: d.files.map(f => f.id),
       messages: each ? to.map(r => ({ to: [r.Email.trim()], subject: fill(d.subject, r), body: fill(d.message, r) })) : [{ to: addresses(to), subject: d.subject, body: d.message }]
     });
-    db = res.db;
+    db = take(res.db);
     if (res.failed.length) {
       btn.disabled = false; btn.textContent = 'Try those again';
       return stop(`${res.sent} sent. Not sent to ${res.failed.map(f => f.to).join(', ')}: ${res.failed[0].error}`);
@@ -416,12 +443,13 @@ function startWriting(mode, keys) {
 // ── Add and edit form ─────────────────────────────────────────────────────────
 let form = null; // { tab, id, isNew, start, files }
 function formPage(tab, r) {
-  const T = TABS[tab], start = {};
-  T.fields.forEach(f => { if (f.k) start[f.k] = String(r ? r[f.k] ?? '' : prefill[f.k] ?? f.def ?? ''); });
-  form = { tab, id: r ? r.ID : newId(), isNew: !r, start, files: {} };
-  T.fields.filter(f => f.t === 'files').forEach(f => { form.files[f.k] = links(start[f.k]).map(url => ({ url })); });
-  return back(r ? href(tab, r) : '#' + tab, 'Cancel') + `<form id="form" novalidate autocomplete="off">${heading(r ? 'Edit ' + (r.Name || T.one) : 'New ' + T.one)}<div class="grid">${T.fields.map(f => f.h ? `<h2>${f.h}</h2>` : field(f, start[f.k])).join('')}</div>
-    <div class="actions"><p class="err" id="formErr" role="alert"></p><div class="row"><button class="btn" id="saveBtn">Save ${T.one}</button></div></div></form>`;
+  // Leave out boxes that an old script would not save.
+  const T = TABS[tab], start = {}, fields = T.fields.filter(f => !(f.v3 && oldScript));
+  fields.forEach(f => { if (f.k) start[f.k] = String(r ? r[f.k] ?? '' : prefill[f.k] ?? f.def ?? ''); });
+  form = { tab, fields, id: r ? r.ID : newId(), isNew: !r, start, files: {} };
+  fields.filter(f => f.t === 'files').forEach(f => { form.files[f.k] = links(start[f.k]).map(url => ({ url })); });
+  return back(r ? href(tab, r) : '#' + tab, 'Cancel') + `<form id="form" novalidate autocomplete="off">${heading(r ? 'Edit ' + (r.Name || T.one) : 'New ' + T.one)}${oldScript && tab === 'items' ? updateNote('Invoice details') : ''}${oldScript && tab === 'warranties' ? updateNote('Extra warranties') : ''}<div class="grid">${fields.map(f => f.h ? `<h2>${f.h}</h2>` : field(f, start[f.k])).join('')}</div>
+    <div class="actions"><p class="err" id="formErr" role="alert"></p><div class="row"><button class="btn" id="saveBtn" ${oldScript && tab === 'warranties' ? 'disabled' : ''}>Save ${T.one}</button></div></div></form>`;
 }
 const fid = k => 'x-' + k.toLowerCase().replace(/\W+/g, '-');
 function options(list, v, blank = 'Choose') {
@@ -430,9 +458,13 @@ function options(list, v, blank = 'Choose') {
 }
 function field(f, v) {
   const id = fid(f.k), at = `id="${id}" name="${esc(f.k)}"`, hint = f.hint ? `<span class="hint">${esc(f.hint)}</span>` : '';
-  const wrap = (inner, el = 'label') => `<${el} class="${f.wide || f.t === 'long' ? 'wide' : ''}" data-field="${esc(f.k)}" ${el === 'label' ? `for="${id}"` : ''}>${f.k}${inner}${hint}</${el}>`;
+  const wrap = (inner, el = 'label') => `<${el} class="${f.wide || f.t === 'long' ? 'wide' : ''}" data-field="${esc(f.k)}" ${el === 'label' ? `for="${id}"` : ''}>${f.label || f.k}${inner}${hint}</${el}>`;
   if (f.opts) return wrap(`<select ${at}>${options(f.opts, v)}</select>`);
   if (f.t === 'property') return wrap(`<select ${at}>${options(db.Properties.map(p => p.Name).filter(Boolean), v)}</select>`);
+  if (f.t === 'item') {
+    const list = db.Items.filter(i => i.Type !== 'Paint' || String(i.ID) === v).sort((a, b) => String(a.Property || '').localeCompare(String(b.Property || '')) || byName(a, b));
+    return wrap(`<select ${at}><option value="">Choose</option>${list.map(i => `<option value="${esc(i.ID)}" ${String(i.ID) === v ? 'selected' : ''}>${esc([i.Name || i.Type, place(i)].filter(Boolean).join(', '))}</option>`).join('')}</select>${list.length ? '' : '<span class="hint">Add the item first, then its warranty.</span>'}`);
+  }
   if (f.t === 'vendor') return wrap(`<select ${at}>${options(db.Vendors.map(p => p.Name).filter(Boolean).sort(), v)}</select>`);
   if (f.t === 'unit') return wrap(`<select ${at}></select>`);
   if (f.t === 'long') return wrap(`<textarea ${at}>${esc(v)}</textarea>`);
@@ -444,13 +476,14 @@ function field(f, v) {
 }
 const readForm = () => Object.fromEntries([...new FormData($('#form'))].filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, v.trim()]));
 function updateForm(changed) {
-  const vals = readForm(), T = TABS[form.tab];
-  T.fields.filter(f => f.show).forEach(f => { main.querySelector(`[data-field="${f.k}"]`).hidden = !f.show(vals); });
+  const vals = readForm();
+  form.fields.filter(f => f.show).forEach(f => { main.querySelector(`[data-field="${f.k}"]`).hidden = !f.show(vals); });
   const unit = $('#x-unit');
   if (unit && (!changed || changed === 'Property')) {
     const p = findProperty(vals.Property), v = changed ? '' : form.start.Unit;
     unit.innerHTML = options(p ? unitsOf(p) : [], v, 'Whole property');
   }
+  if (changed === 'Item ID' && form.isNew && !vals.Name) { const i = db.Items.find(x => String(x.ID) === vals['Item ID']); if (i) $('#x-name').value = i.Name + ' extra warranty'; }
   if (changed === 'Type' && form.tab === 'items' && form.isNew && !vals.Name && vals.Type !== 'Paint' && vals.Type !== 'Other') $('#x-name').value = vals.Type;
 }
 function drawFiles() {
@@ -475,9 +508,10 @@ async function saveForm() {
   const f = form, T = TABS[f.tab], vals = readForm(), err = $('#formErr'), btn = $('#saveBtn');
   const fail = (text, key) => { err.textContent = text; if (key) $('#' + fid(key))?.focus(); };
   err.textContent = '';
-  if (!vals.Name) return fail('Please enter a name.', 'Name');
+  const gap = f.fields.find(x => x.req && !vals[x.k]);
+  if (gap) return fail(gap.t === 'item' ? 'Please choose the item it covers.' : 'Please enter a name.', gap.k);
   if (/^(properties|vendors)$/.test(f.tab) && db[T.sheet].some(r => r.ID !== f.id && same(r.Name, vals.Name))) return fail(`“${vals.Name}” is already used. Please choose a different name.`, 'Name');
-  for (const x of T.fields) {
+  for (const x of f.fields) {
     if ((x.t === 'number' || x.t === 'money') && vals[x.k] && isNaN(Number(vals[x.k].replace(/[$,\s]/g, '')))) return fail(`${x.k} needs to be a number.`, x.k);
   }
   btn.disabled = true; btn.textContent = 'Saving…';
@@ -496,7 +530,7 @@ async function saveForm() {
     btn.textContent = 'Saving…';
     // Send only what changed, so edits made in the sheet meanwhile are not overwritten.
     const fields = Object.fromEntries(Object.entries(vals).filter(([k, v]) => f.isNew ? v !== '' : v !== f.start[k].trim()));
-    if (f.isNew || Object.keys(fields).length) db = (await call('save', { tab: T.sheet, id: f.id, isNew: f.isNew, fields })).db;
+    if (f.isNew || Object.keys(fields).length) db = take((await call('save', { tab: T.sheet, id: f.id, isNew: f.isNew, fields })).db);
     dirty = false;
     if (form === f) { location.replace(`#${f.tab}-${encodeURIComponent(f.id)}`); }
     toast(cap(T.one) + ' saved');
@@ -529,8 +563,8 @@ async function signIn() {
     await load();
   } catch (e) { if ($('#doorErr')) { $('#doorErr').textContent = e.message; $('#doorBtn').disabled = false; $('#doorBtn').textContent = 'Sign in'; } }
 }
-async function load() { db = (await call('load')).db; render(); }
-function startDemo() { demo = true; db = window.demoData(); render(); }
+async function load() { db = take((await call('load')).db); render(); }
+function startDemo() { demo = true; db = take(window.demoData()); render(); }
 
 // ── Moving around ─────────────────────────────────────────────────────────────
 let shown = null, screenNow = '';
@@ -548,12 +582,13 @@ function render() {
     if (writing) drawWrite(); else drawReach();
     return;
   }
-  const m = /^(?:(new|edit)-)?(properties|tenants|items|vendors)(?:-(.+))?$/.exec(hash) || [null, null, 'properties'];
+  const m = /^(?:(new|edit)-)?(properties|tenants|items|warranties|vendors)(?:-(.+))?$/.exec(hash) || [null, null, 'properties'];
   const [, mode, tab] = m;
   let id = m[3] || '';
   try { id = decodeURIComponent(id); } catch { /* leave as typed */ }
   const rec = id && db[TABS[tab].sheet].find(r => String(r.ID) === id);
   nav(tab);
+  if (tab === 'warranties') $('#nav a[href="#items"]').classList.add('near');
   screenNow = !mode && !id ? tab : '';
   main.innerHTML = note + (mode === 'new' ? formPage(tab, null) : id && !rec ? back('#' + tab, TABS[tab].title) + '<p class="empty">This record is no longer in the sheet.</p>' : mode === 'edit' ? formPage(tab, rec) : rec ? recordPage(tab, rec) : screens[tab]());
   if (form) { updateForm(); drawFiles(); }
@@ -598,7 +633,7 @@ document.addEventListener('click', async e => {
     const T = TABS[b.dataset.tab], r = db[T.sheet].find(x => String(x.ID) === b.dataset.id);
     if (!r || !await ask(`Delete ${r.Name || 'this ' + T.one} from the sheet?`, 'Delete')) return;
     b.disabled = true;
-    try { db = (await call('remove', { tab: T.sheet, id: r.ID })).db; toast(cap(T.one) + ' deleted'); location.replace('#' + b.dataset.tab); }
+    try { db = take((await call('remove', { tab: T.sheet, id: r.ID })).db); toast(cap(T.one) + ' deleted'); location.replace('#' + b.dataset.tab); }
     catch (x) { b.disabled = false; toast(x.message); }
   }
 });
@@ -613,7 +648,7 @@ main.addEventListener('input', e => {
   if (!form) return;
   dirty = true;
   if (t.matches('[data-color]')) t.nextElementSibling.value = t.value;
-  if (t.name === 'Type' || t.name === 'Property') updateForm(t.name);
+  if (t.name === 'Type' || t.name === 'Property' || t.name === 'Item ID') updateForm(t.name);
 });
 main.addEventListener('change', e => {
   if (e.target.id === 'w-files') { reach.draft.files.push(...[...e.target.files].map(file => ({ file, name: file.name, size: file.size }))); e.target.value = ''; drawWrite(); return; }

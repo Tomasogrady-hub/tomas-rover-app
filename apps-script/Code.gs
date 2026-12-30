@@ -29,7 +29,15 @@ var TABS = {
     ID: 'text', Name: 'text', Type: 'text', Property: 'text', Unit: 'text', Room: 'text', Brand: 'text',
     Model: 'text', 'Serial Number': 'text', 'Purchase Date': 'date', Price: 'money', 'Warranty Ends': 'date',
     Vendor: 'text', 'Paint Color': 'text', 'Paint Code': 'text', 'Paint Finish': 'text', Swatch: 'text',
-    Condition: 'text', Photo: 'text', Notes: 'text', 'Last Updated': 'stamp'
+    Condition: 'text', Photo: 'text', Notes: 'text', 'Last Updated': 'stamp',
+    'Bought From': 'text', 'Order Number': 'text', 'Invoice Number': 'text', 'Total Paid': 'money',
+    'Paid With': 'text', 'Delivery Date': 'date', 'Invoice Files': 'text'
+  },
+  // Item ID is the link. The app keeps Item, Property and Unit in step with the item it points to.
+  'Extra Warranties': {
+    ID: 'text', Name: 'text', Item: 'text', Property: 'text', Unit: 'text', Provider: 'text', 'Contract Number': 'text',
+    Cost: 'money', 'Purchase Date': 'date', 'Cover Starts': 'date', 'Cover Ends': 'date', 'What Is Covered': 'text',
+    'Claim Phone': 'text', 'Claim Website': 'text', Files: 'text', Notes: 'text', 'Item ID': 'text', 'Last Updated': 'stamp'
   },
   // Filled in by the app: one row for each email sent from Reach.
   Messages: {
@@ -40,7 +48,7 @@ var FORMATS = { text: '@', number: '0.##', money: '$#,##0.00', date: 'm/d/yyyy',
 
 // Other tabs that refer to a property or vendor by name.
 var LINKS = {
-  Properties: [['Tenants', 'Property'], ['Items', 'Property']],
+  Properties: [['Tenants', 'Property'], ['Items', 'Property'], ['Extra Warranties', 'Property']],
   Vendors: [['Items', 'Vendor']]
 };
 
@@ -203,6 +211,7 @@ function rows_(tab) {
 function loadAll_() {
   var zone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   var db = {};
+  linkWarranties_();
   Object.keys(TABS).forEach(function (name) {
     var tab = openTab_(name);
     var seen = {};
@@ -281,6 +290,11 @@ function remove_(name, id) {
     var n = rows_(other).filter(function (r) { return same_(r[other.col[link[1]]], recName); }).length;
     if (n) throw new Error(n + ' in ' + link[0] + ' still use "' + recName + '". Move or delete those first.');
   });
+  if (name === 'Items') {
+    var cover = openTab_('Extra Warranties');
+    var held = rows_(cover).filter(function (r) { return String(r[cover.col['Item ID']]).trim() === String(id); }).length;
+    if (held) throw new Error('This item has an extra warranty. Delete the warranty or move it to another item first.');
+  }
   if (tab.sheet.getMaxRows() <= 2) tab.sheet.insertRowsAfter(tab.sheet.getMaxRows(), 1);
   tab.sheet.deleteRow(at + 2);
   if (name === 'Items') listItemsOnProperties_();
@@ -297,6 +311,31 @@ function listItemsOnProperties_() {
     var list = all.filter(function (r) { return same_(r[items.col.Property], name); })
       .map(function (r) { return String(r[items.col.Name]).trim(); }).filter(String).join(', ');
     if (list !== String(p[props.col.Items])) writeCell_(props, i + 2, 'Items', list);
+  });
+}
+
+/**
+ * Copies each item's name, property and unit onto its warranties. A warranty typed into the sheet
+ * with no Item ID is linked when exactly one item has that name (at that property, if one is given).
+ */
+function linkWarranties_() {
+  var cover = openTab_('Extra Warranties');
+  var list = rows_(cover);
+  if (!list.length) return;
+  var items = openTab_('Items');
+  var all = rows_(items);
+  list.forEach(function (w, i) {
+    var id = String(w[cover.col['Item ID']]).trim();
+    var hits = all.filter(function (r) {
+      if (id) return String(r[items.col.ID]).trim() === id;
+      return String(w[cover.col.Item]).trim() && same_(r[items.col.Name], w[cover.col.Item]) &&
+        (!String(w[cover.col.Property]).trim() || same_(r[items.col.Property], w[cover.col.Property]));
+    });
+    if (hits.length !== 1 || !String(hits[0][items.col.ID]).trim()) return;
+    [['Item ID', 'ID'], ['Item', 'Name'], ['Property', 'Property'], ['Unit', 'Unit']].forEach(function (pair) {
+      var value = String(hits[0][items.col[pair[1]]]).trim();
+      if (value !== String(w[cover.col[pair[0]]]).trim()) writeCell_(cover, i + 2, pair[0], value);
+    });
   });
 }
 

@@ -17,6 +17,12 @@ Never put tenant details, the passcode or files from Drive in this repository.
 
 "Anyone" lets your phone reach the script without a Google sign-in. The passcode protects the records: eight wrong tries lock sign-in for 15 minutes, and changing the passcode signs out every device.
 
+## Items, invoices and extra warranties
+
+- Each item can hold its order and invoice numbers, total paid, delivery date and the invoice itself.
+- Warranties you bought go on the Extra Warranties tab, one row each, linked to the item by its Item ID. The app copies the item's name, property and unit onto the row.
+- If you type a warranty into the sheet, fill in Item and Property. The app adds the Item ID when only one item matches.
+
 ## Reach
 
 Reach emails or texts everyone, a property, a unit, or one person.
