@@ -40,7 +40,11 @@ Reach emails or texts everyone, a property, a unit, or one person.
 
 ## Changing the app
 
-Edit the files and push to `main`. If `Code.gs` changes, paste it into Apps Script again and use **Deploy > Manage deployments > Edit > New version**, so the address stays the same.
+Edit the files and push to `main`. When `Code.gs` changes, the **Update Apps Script** action sends it to the sheet's script and updates the live deployment, so the address stays the same. If the new version does not answer, it goes back to the last one.
+
+- Set up once: the `SCRIPT_ID` in `.github/workflows/deploy-gas.yml`, and a repository secret named `CLASPRC_JSON` holding the contents of `.clasprc.json` from `clasp login`. Until both are there, the action does nothing.
+- Change the script here, not in the Apps Script editor. The next update replaces the app's file there.
+- Google asks again only when a change needs a new permission. Choose **Landlord app > Turn on email** in the sheet to allow it.
 
 The font is Hanken Grotesk, under the SIL Open Font License (`fonts/LICENSE`).
 

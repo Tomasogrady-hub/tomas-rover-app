@@ -6,6 +6,9 @@
  * Install steps are in README.md. No tenant data or passcode belongs in this file.
  */
 
+// Filled in by the automatic update. Shown when the script's address is opened.
+var BUILD = 'pasted by hand';
+
 // Column heading -> how the cell is stored. Columns can be in any order in the sheet,
 // and any extra columns you add yourself are left alone.
 var TABS = {
@@ -96,7 +99,7 @@ function setPasscode() {
 // ── Web app ───────────────────────────────────────────────────────────────────
 
 function doGet() {
-  return ContentService.createTextOutput('The landlord app is connected. Open the app itself to sign in.');
+  return ContentService.createTextOutput('The landlord app is connected. Open the app itself to sign in. Version: ' + BUILD);
 }
 
 function doPost(e) {

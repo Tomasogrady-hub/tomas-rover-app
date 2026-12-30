@@ -1,0 +1,42 @@
+# Sends apps-script/Code.gs to the sheet's Apps Script project and updates the live
+# deployment in place, so the app's address never changes.
+# Runs when Code.gs changes on main, or by hand from the Actions tab.
+name: Update Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps-script/**
+      - .github/workflows/deploy-gas.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-gas
+  cancel-in-progress: false
+
+env:
+  # From the Apps Script editor's address: script.google.com/home/projects/<this part>/edit
+  SCRIPT_ID: ''
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install clasp
+        run: npm install -g --ignore-scripts @google/clasp@3.4.1
+
+      - name: Update the script
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: bash apps-script/deploy.sh
